@@ -121,10 +121,6 @@ async function main() {
   ];
   for (const alias of countryAliases) countriesSet.add(alias);
 
-  // Common currency nicknames/slang recognized in Scattergories
-  const currencyAliases = ["buck", "bucks", "quid", "grand", "dime", "nickel", "penny", "cent", "cents", "pence"];
-  for (const alias of currencyAliases) currenciesSet.add(alias);
-
   // 2. Fetch States dataset
   console.log("\nFetching global States dataset...");
   try {

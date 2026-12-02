@@ -1,7 +1,7 @@
 {
   "category": "Currencies",
-  "updatedAt": "2026-11-27T16:29:17.829Z",
-  "wordCount": 325,
+  "updatedAt": "2026-12-02T17:05:07.262Z",
+  "wordCount": 315,
   "letters": {
     "A": [
       "aad",
@@ -54,8 +54,6 @@
       "brunei dollar",
       "bsd",
       "btn",
-      "buck",
-      "bucks",
       "bulgarian lev",
       "burmese kyat",
       "burundian franc",
@@ -70,9 +68,7 @@
       "cape verdean escudo",
       "cayman islands dollar",
       "cdf",
-      "cent",
       "central african cfa franc",
-      "cents",
       "cfp franc",
       "chf",
       "chilean peso",
@@ -96,7 +92,6 @@
     "D": [
       "danish krone",
       "denar",
-      "dime",
       "djf",
       "djiboutian franc",
       "dkk",
@@ -134,7 +129,6 @@
       "gip",
       "gmd",
       "gnf",
-      "grand",
       "gtq",
       "guatemalan quetzal",
       "guinean franc",
@@ -240,7 +234,6 @@
       "new zealand dollar",
       "ngn",
       "nicaraguan cordoba",
-      "nickel",
       "nigerian naira",
       "nio",
       "nok",
@@ -260,8 +253,6 @@
       "papua new guinean kina",
       "paraguayan guarani",
       "pen",
-      "pence",
-      "penny",
       "peruvian sol",
       "pgk",
       "philippine peso",
@@ -273,8 +264,7 @@
     ],
     "Q": [
       "qar",
-      "qatari riyal",
-      "quid"
+      "qatari riyal"
     ],
     "R": [
       "romanian leu",

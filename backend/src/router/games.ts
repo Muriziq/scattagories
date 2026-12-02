@@ -302,11 +302,12 @@ export function updateCachedLeaderboardUser(userStats: {
     // Check if this user qualifies for the top 20 list
     const lowestEntry = cachedLeaderboard[cachedLeaderboard.length - 1];
     const candidateScore = userStats.total_score || 0;
+    const lowerScore = lowestEntry.total_score || 0
     const qualifies =
       cachedLeaderboard.length < 20 ||
       (lowestEntry &&
-        (userStats.total_wins > lowestEntry.total_wins ||
-          (userStats.total_wins === lowestEntry.total_wins && candidateScore > lowestEntry.total_score)));
+        (candidateScore > lowerScore ||
+          (candidateScore === lowerScore && userStats.total_wins > lowestEntry.total_wins)));
 
     if (!qualifies) {
       return;
@@ -322,10 +323,10 @@ export function updateCachedLeaderboardUser(userStats: {
     });
   }
 
-  // Re-sort top 20 by wins, then total score
+  // Re-sort top 20 by score, then total wins
   cachedLeaderboard.sort((a, b) => {
-    if (b.total_wins !== a.total_wins) return b.total_wins - a.total_wins;
-    return b.total_score - a.total_score;
+    if (b.total_score !== a.total_score) return b.total_score - a.total_score;
+    return b.total_wins - a.total_wins;
   });
 
   if (cachedLeaderboard.length > 20) {
@@ -358,7 +359,7 @@ router.get("/leaderboard", async (req: Request, res: Response) => {
           JOIN game_players gp ON gp.user_id = u.id
           WHERE u.deleted_at IS NULL
           GROUP BY u.id
-          ORDER BY total_wins DESC, total_score DESC
+          ORDER BY total_score DESC, total_wins DESC
           LIMIT 20;
         `;
         const result = await pool.query(leaderboardQuery);
