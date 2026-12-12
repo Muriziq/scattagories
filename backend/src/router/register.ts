@@ -609,14 +609,14 @@ router.get("/profile", verifyAccessToken, async (req: AuthRequest, res: Response
   }
 });
 
-// Validation schema for paginated match history queries
+// Validation schema for cursor-paginated match history queries
 const matchesQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
+  cursor: z.string().datetime().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(10),
   onlyWins: z.enum(["true", "false"]).optional(),
 });
 
-// 12. GET USER MATCH HISTORY: Dedicated paginated endpoint with optional win filtering
+// 12. GET USER MATCH HISTORY: Dedicated cursor-paginated endpoint with optional win filtering
 router.get("/profile/matches", verifyAccessToken, async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.user?.id;
@@ -627,12 +627,20 @@ router.get("/profile/matches", verifyAccessToken, async (req: AuthRequest, res: 
       return res.status(400).json({ message: "Invalid query parameters" });
     }
 
-    const { page, limit, onlyWins } = queryValidation.data;
+    const { cursor, limit, onlyWins } = queryValidation.data;
     const filterByWins = onlyWins === "true";
 
     // Fetch paginated matches (fetch limit + 1 to determine if there is a next page)
     // NOTE: rounds_data is deliberately excluded here to optimize payload size; inspect endpoint loads rounds on-demand.
-    const offset = (page - 1) * limit;
+    const queryParams: any[] = [userId];
+    let cursorClause = "";
+    if (cursor) {
+      queryParams.push(cursor);
+      cursorClause = `AND g.created_at < $${queryParams.length}`;
+    }
+    queryParams.push(limit + 1);
+    const limitParamIndex = queryParams.length;
+
     const matchesQuery = `
       SELECT 
         gp.game_id,
@@ -642,23 +650,25 @@ router.get("/profile/matches", verifyAccessToken, async (req: AuthRequest, res: 
         gp.is_winner,
         g.categories,
         g.total_rounds,
+        g.created_at,
         g.ended_at
       FROM game_players gp
       JOIN games g ON gp.game_id = g.id
-      WHERE gp.user_id = $1 ${filterByWins ? "AND gp.is_winner = TRUE" : ""}
-      ORDER BY g.ended_at DESC
-      LIMIT $2 OFFSET $3;
+      WHERE gp.user_id = $1 ${filterByWins ? "AND gp.is_winner = TRUE" : ""} ${cursorClause}
+      ORDER BY g.created_at DESC, g.id DESC
+      LIMIT $${limitParamIndex};
     `;
-    const matchesResult = await pool.query(matchesQuery, [userId, limit + 1, offset]);
+    const matchesResult = await pool.query(matchesQuery, queryParams);
     const hasMore = matchesResult.rows.length > limit;
     const matches = hasMore ? matchesResult.rows.slice(0, limit) : matchesResult.rows;
+    const nextCursor = hasMore && matches.length > 0 ? matches[matches.length - 1].created_at : null;
 
     return res.status(200).json({
       matches,
       pagination: {
-        page,
         limit,
         hasMore,
+        nextCursor,
       },
     });
   } catch (error) {

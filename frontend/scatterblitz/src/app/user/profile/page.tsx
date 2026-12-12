@@ -156,18 +156,19 @@ export default function Profile() {
     }
   };
 
-  const fetchMatches = async (targetPage: number = 1, append: boolean = false) => {
+  const fetchMatches = async (cursor?: string, append: boolean = false) => {
     setLoadingMatches(true);
     try {
+      const params = new URLSearchParams({ limit: "10" });
+      if (cursor) params.set("cursor", cursor);
       const res = await authFetch(
-        `${API_BASE_URL}/user/profile/matches?page=${targetPage}&limit=10`
+        `${API_BASE_URL}/user/profile/matches?${params.toString()}`
       );
       const data = await res.json();
       if (res.ok && (data.matches || data.success)) {
         const newMatches: MatchHistoryItem[] = data.matches || [];
         setMatches((prev) => (append ? [...prev, ...newMatches] : newMatches));
         setHasMore(data.pagination?.hasMore || false);
-        setPage(targetPage);
       } else {
         showToast(data.message || "Failed to load match history", "error");
       }
@@ -181,7 +182,7 @@ export default function Profile() {
 
   useEffect(() => {
     fetchProfile();
-    fetchMatches(1, false);
+    fetchMatches(undefined, false);
   }, []);
 
   const handleResendVerification = async () => {
@@ -1037,7 +1038,10 @@ export default function Profile() {
               <button
                 type="button"
                 className={styles.loadMoreBtn}
-                onClick={() => fetchMatches(page + 1, true)}
+                onClick={() => {
+                  const lastMatch = matches[matches.length - 1] as (MatchHistoryItem & { created_at?: string }) | undefined;
+                  fetchMatches(lastMatch?.created_at || lastMatch?.ended_at, true);
+                }}
                 disabled={loadingMatches}
               >
                 {loadingMatches ? (

@@ -44,9 +44,7 @@ CREATE TABLE IF NOT EXISTS games (
     ended_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE INDEX IF NOT EXISTS idx_games_room_code ON games(room_code);
-CREATE INDEX IF NOT EXISTS idx_games_host_id ON games(host_id);
-CREATE INDEX IF NOT EXISTS idx_games_ended_at ON games(ended_at DESC);
+CREATE INDEX IF NOT EXISTS idx_games_created_at_id ON games (created_at DESC, id DESC);
 
 -- ============================================================================
 -- 3. GAME PLAYERS (MATCH RESULTS & LEADERBOARD STATS)
@@ -64,7 +62,5 @@ CREATE TABLE IF NOT EXISTS game_players (
 );
 
 CREATE INDEX IF NOT EXISTS idx_game_players_user_id ON game_players(user_id);
-CREATE INDEX IF NOT EXISTS idx_game_players_game_id ON game_players(game_id);
 -- Fast lookup for counting user wins on their profile & leaderboards
 CREATE INDEX IF NOT EXISTS idx_game_players_wins ON game_players(user_id) WHERE is_winner = TRUE;
-CREATE INDEX IF NOT EXISTS idx_game_players_user_winner ON game_players(user_id, is_winner);

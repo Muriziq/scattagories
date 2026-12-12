@@ -35,31 +35,13 @@ const server = http.createServer(app);
 const PORT = process.env.PORT || 5000;
 
 
-// Allowed origins for CORS in development and production
-const allowedOrigins = Array.from(
-  new Set([
-    process.env.CLIENT_URL || "http://localhost:3000",
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-  ])
-);
-
-// Flexible origin checker supporting exact matches and Vercel preview domains
-function isAllowedOrigin(origin?: string): boolean {
-  if (!origin) return true; // Allow mobile apps, curl, or server-to-server calls
-  const cleanOrigin = origin.replace(/\/+$/, "");
-  if (allowedOrigins.includes(cleanOrigin)) return true;
-  return false;
-}
+const CLIENT_URL =
+  process.env.NODE_ENV === "production"
+    ? process.env.CLIENT_URL
+    : "http://localhost:3000";
 
 const corsOptions: cors.CorsOptions = {
-  origin: (origin, callback) => {
-    if (isAllowedOrigin(origin)) {
-      callback(null, true);
-    } else {
-      callback(new Error(`Not allowed by CORS: ${origin}`));
-    }
-  },
+  origin: CLIENT_URL,
   credentials: true,
 };
 
@@ -177,13 +159,7 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
 export const io = new Server(server, {
   maxHttpBufferSize: 1e4, // 10 KB limit per socket packet to prevent memory exhaustion / payload flooding
   cors: {
-    origin: (origin, callback) => {
-      if (isAllowedOrigin(origin)) {
-        callback(null, true);
-      } else {
-        callback(new Error(`Not allowed by CORS: ${origin}`));
-      }
-    },
+    origin: CLIENT_URL,
     methods: ["GET", "POST"],
     credentials: true,
   },
