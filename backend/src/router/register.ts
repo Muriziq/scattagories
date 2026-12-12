@@ -28,6 +28,7 @@ import { sendVerificationEmail, sendPasswordResetEmail } from "../utils/email";
 import { uploadAvatar, validateImageMagicBytes } from "../utils/upload";
 import { uploadToCloudinary, isCloudinaryConfigured, getAvatarPublicId, getOptimizedAvatarUrl } from "../utils/cloudinary";
 import { updateCachedLeaderboardUser } from "./games";
+import { rateLimitKeyGenerator } from "../utils/rateLimitKey";
 
 const router = express.Router();
 
@@ -40,6 +41,7 @@ export const authLimiter = rateLimit({
   max: 15,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: rateLimitKeyGenerator,
   message: { message: "Too many attempts from this IP, please try again after 15 minutes." },
 });
 
@@ -49,6 +51,7 @@ export const avatarUploadLimiter = rateLimit({
   max: 10,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: rateLimitKeyGenerator,
   message: { message: "Too many avatar upload attempts. Please try again after 15 minutes." },
 });
 

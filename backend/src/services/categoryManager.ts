@@ -131,7 +131,7 @@ export function triggerBackgroundSync(): { started: boolean; message: string } {
   const isTypeScript = __filename.endsWith(".ts");
   const workerScript = isTypeScript
     ? path.resolve(__dirname, "../workers/categoryWorker.ts")
-    : path.resolve(__dirname, "workers/categoryWorker.js");
+    : path.resolve(__dirname, "../workers/categoryWorker.js");
 
   console.log(`[CategoryManager] Spawning background worker: ${workerScript}`);
 

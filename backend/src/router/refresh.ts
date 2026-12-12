@@ -88,8 +88,12 @@ router.get("/", async (req: Request, res: Response) => {
       7
     );
 
-    // If token theft, revoked session, or unauthorized device switch is detected
+    // If token theft, revoked session, or unauthorized device switch is detected,
+    // revoke all active sessions in the database before returning 401
     if (isReuseDetected) {
+      await pool
+        .query(`UPDATE users SET refresh_tokens = '[]'::jsonb WHERE id = $1 AND deleted_at IS NULL;`, [id])
+        .catch(() => {});
       clearRefreshTokenCookie(res);
       return res.status(401).json({
         message: "Session expired or invalid. Please log in again.",

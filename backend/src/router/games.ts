@@ -7,6 +7,7 @@ import { verifyAccessToken, AuthRequest } from "../middleware/tokens";
 import { GameRoom, publicRooms, privateRooms, getRoom, getTotalRoomsCount, deleteRoom } from "../model/gamesModel";
 import { getAvailableCategories, isCategoryAvailable } from "../services/categoryManager";
 import { parsePlatform } from "../utils/tokenSession";
+import { rateLimitKeyGenerator } from "../utils/rateLimitKey";
 import crypto from "crypto";
 
 // Detects whether a request originates from a mobile device or desktop
@@ -28,6 +29,7 @@ const roomCreationLimiter = rateLimit({
   max: 15,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: rateLimitKeyGenerator,
   message: { message: "Too many rooms created recently, please try again in a few minutes." },
 });
 
@@ -302,7 +304,7 @@ export function updateCachedLeaderboardUser(userStats: {
     // Check if this user qualifies for the top 20 list
     const lowestEntry = cachedLeaderboard[cachedLeaderboard.length - 1];
     const candidateScore = userStats.total_score || 0;
-    const lowerScore = lowestEntry.total_score || 0
+    const lowerScore = lowestEntry?.total_score || 0;
     const qualifies =
       cachedLeaderboard.length < 20 ||
       (lowestEntry &&

@@ -19,6 +19,8 @@ import {
 import { initAccountCleanup } from "./services/accountCleanup";
 
 import path from "path";
+import crypto from "crypto";
+import { rateLimitKeyGenerator } from "./utils/rateLimitKey";
 
 dotenv.config();
 
@@ -67,17 +69,18 @@ export const generalLimiter = rateLimit({
   max: 300,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: rateLimitKeyGenerator,
   message: {
     message: "Too many requests from this IP, please try again after 15 minutes.",
   },
 });
 
-// Middlewares
+// Cookie parser must run before generalLimiter so keyGenerator can read auth cookies
 app.use(cors(corsOptions));
+app.use(cookieParser());
 app.use(generalLimiter);
 app.use(express.json({ limit: "50kb" }));
 app.use(express.urlencoded({ extended: true, limit: "50kb" }));
-app.use(cookieParser());
 app.use("/user", register);
 app.use("/games", games);
 app.use("/refresh", refresh);
@@ -90,12 +93,19 @@ app.get("/health", (req, res) => {
   });
 });
 
+function isValidMonitoringKey(req: express.Request): boolean {
+  const configuredKey = process.env.MONITORING_KEY;
+  const providedKey = req.headers["x-monitoring-key"];
+  if (!configuredKey || typeof providedKey !== "string") return false;
+  const a = Buffer.from(providedKey);
+  const b = Buffer.from(configuredKey);
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
 // 2. Protected diagnostics endpoint for admin & internal telemetry
 app.get("/health/detailed", async (req, res) => {
-  const monitoringKey = req.headers["x-monitoring-key"] || req.query.key;
-  const configuredKey = process.env.MONITORING_KEY;
-
-  if (!configuredKey || monitoringKey !== configuredKey) {
+  if (!isValidMonitoringKey(req)) {
     return res.status(403).json({ message: "Forbidden: Invalid credentials" });
   }
 
@@ -144,10 +154,7 @@ app.get("/health/detailed", async (req, res) => {
 
 // 3. Protected endpoint to trigger on-demand category sync without waiting for 30-day interval
 app.post("/health/sync-categories", (req, res) => {
-  const monitoringKey = req.headers["x-monitoring-key"] || req.query.key;
-  const configuredKey = process.env.MONITORING_KEY;
-
-  if (!configuredKey || monitoringKey !== configuredKey) {
+  if (!isValidMonitoringKey(req)) {
     return res.status(403).json({ message: "Forbidden: Invalid credentials" });
   }
 
@@ -202,27 +209,49 @@ io.use((socket: AuthenticatedSocket, next) => {
   }
 });
 
-// Per-socket event rate tracker (mitigates socket event flood attacks: max 30 events/sec per connection)
-const socketEventTracker = new Map<string, { count: number; resetTime: number }>();
+// Per-user/socket event rate tracker (mitigates socket event flood attacks: max 30 events/sec)
+// Keyed by user ID when authenticated so page refreshes do not reset the rate limit.
+const socketEventTracker = new Map<
+  string,
+  { count: number; resetTime: number; disconnectedAt?: number }
+>();
+
+// Periodically purge stale/disconnected socket rate-limit entries every 60s
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, tracker] of socketEventTracker.entries()) {
+    if (
+      now > tracker.resetTime &&
+      (!tracker.disconnectedAt || now - tracker.disconnectedAt > 60_000)
+    ) {
+      socketEventTracker.delete(key);
+    }
+  }
+}, 60_000);
 
 // Socket.IO Connection and Game Event Handlers
 io.on("connection", (socket: AuthenticatedSocket) => {
   console.log(`Socket connected: ${socket.id}`);
+  const trackerKey = socket.user?.id || socket.id;
+  const existingTracker = socketEventTracker.get(trackerKey);
+  if (existingTracker) {
+    existingTracker.disconnectedAt = undefined;
+  }
 
   // Socket flood protection middleware: throttles rapid packet flooding
   socket.use(([event], next) => {
     const now = Date.now();
-    let tracker = socketEventTracker.get(socket.id);
+    let tracker = socketEventTracker.get(trackerKey);
 
     if (!tracker || now > tracker.resetTime) {
       tracker = { count: 1, resetTime: now + 1000 };
-      socketEventTracker.set(socket.id, tracker);
+      socketEventTracker.set(trackerKey, tracker);
       return next();
     }
 
     tracker.count++;
     if (tracker.count > 30) {
-      console.warn(`[Socket Throttled] Socket ${socket.id} exceeded event rate limit on '${event}'`);
+      console.warn(`[Socket Throttled] Socket ${socket.id} (${trackerKey}) exceeded event rate limit on '${event}'`);
       return socket.emit("error", { message: "Too many socket requests. Please slow down.", type: "rate-limit" });
     }
 
@@ -507,7 +536,10 @@ io.on("connection", (socket: AuthenticatedSocket) => {
 
   // Handles disconnect without disrupting active games or page refreshes
   socket.on("disconnect", () => {
-    socketEventTracker.delete(socket.id);
+    const tracker = socketEventTracker.get(trackerKey);
+    if (tracker) {
+      tracker.disconnectedAt = Date.now();
+    }
 
     if (socket.user) {
       const username = socket.user.username;

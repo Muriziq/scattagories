@@ -2,6 +2,15 @@ const clientUrl = process.env.CLIENT_URL
   ? process.env.CLIENT_URL.replace(/\/+$/, "")
   : "http://localhost:3000";
 
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 // Brevo (formerly Sendinblue) & Resend HTTPS API configuration
 const brevoApiKey = process.env.BREVO_API_KEY;
 const senderEmail = process.env.SENDER_EMAIL || process.env.EMAIL_USER || "scatterblitz1@gmail.com";
@@ -79,8 +88,9 @@ export async function sendVerificationEmail(
     console.log(`\n📧 [DEV VERIFICATION LINK for ${email}]:\n${verificationUrl}\n`);
   }
 
+  const safeUsername = escapeHtml(username);
   const html = `
-    <h2>Hello ${username}!</h2>
+    <h2>Hello ${safeUsername}!</h2>
     <p>Welcome to ScatterBlitz. Please click the button below to verify your email address:</p>
     <p style="margin: 24px 0;">
       <a href="${verificationUrl}" style="padding: 12px 24px; background-color: #fa7301; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">
@@ -119,8 +129,9 @@ export async function sendPasswordResetEmail(
     console.log(`\n🔑 [DEV RESET PASSWORD LINK for ${email}]:\n${resetUrl}\n`);
   }
 
+  const safeUsername = escapeHtml(username);
   const html = `
-    <h2>Hello ${username}!</h2>
+    <h2>Hello ${safeUsername}!</h2>
     <p>We received a request to reset your password. Click the button below to set a new password:</p>
     <p style="margin: 24px 0;">
       <a href="${resetUrl}" style="padding: 12px 24px; background-color: #fa7301; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">

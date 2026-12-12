@@ -221,6 +221,10 @@ export class GameRoom {
         this.clearRoundTimer();
         this.clearForfeitTimer();
         this.clearAllDisconnectTimers();
+        if (this.emptyRoomTimer) {
+          clearTimeout(this.emptyRoomTimer);
+          this.emptyRoomTimer = null;
+        }
         deleteRoom(this.id);
       } else if (this.hostUsername === username) {
         // Reassign host role to the next participant in the lobby
@@ -653,12 +657,14 @@ export class GameRoom {
     }
   }
 
-  // Persists the completed match and all player results to PostgreSQL using bulk insertion
+  // Persists the completed match and all player results to PostgreSQL using a transaction
   public async saveGameToDatabase(
     standings: Array<{ username: string; score: number; isHost: boolean; hasLeft?: boolean }>,
     forfeitWinnerUsername?: string
   ) {
+    const client = await pool.connect();
     try {
+      await client.query("BEGIN");
       const hostDbId = this.hostUsername ? this.userDbIds[this.hostUsername] || null : null;
       const gameId = uuidv7();
 
@@ -678,7 +684,7 @@ export class GameRoom {
         ) VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8::jsonb, $9, CURRENT_TIMESTAMP);
       `;
 
-      await pool.query(insertGameQuery, [
+      await client.query(insertGameQuery, [
         gameId,
         this.id,
         hostDbId,
@@ -690,7 +696,10 @@ export class GameRoom {
         this.createdAt,
       ]);
 
-      if (standings.length === 0) return;
+      if (standings.length === 0) {
+        await client.query("COMMIT");
+        return;
+      }
 
       // Determine top score to mark winner(s)
       const topScore = standings[0]?.score ?? 0;
@@ -728,10 +737,14 @@ export class GameRoom {
         ) VALUES ${valueClauses.join(", ")};
       `;
 
-      await pool.query(bulkInsertPlayersQuery, queryParams);
+      await client.query(bulkInsertPlayersQuery, queryParams);
+      await client.query("COMMIT");
       console.log(`[DB] Successfully saved match ${this.id} and ${standings.length} players (Game ID: ${gameId})`);
     } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
       console.error(`[DB Error] Failed to persist game ${this.id}:`, err);
+    } finally {
+      client.release();
     }
   }
 
@@ -748,6 +761,10 @@ export class GameRoom {
     this.clearRoundTimer();
     this.clearForfeitTimer();
     this.clearAllDisconnectTimers();
+    if (this.emptyRoomTimer) {
+      clearTimeout(this.emptyRoomTimer);
+      this.emptyRoomTimer = null;
+    }
 
     let standings = Array.from(this.participants.entries())
       .map(([username, p]) => ({
@@ -1033,6 +1050,9 @@ export class GameRoom {
     }
 
     // Validate that submitted keys belong to configured room categories
+    if (!answers || typeof answers !== "object" || Array.isArray(answers)) {
+      return socket.emit("error", "Invalid answers payload");
+    }
     const answerEntries = Object.entries(answers);
     if (answerEntries.length > this.categories.length) {
       return socket.emit("error", "Category Not Found");
